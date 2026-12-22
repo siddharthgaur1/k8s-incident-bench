@@ -1,0 +1,186 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: gateway-config, namespace: shop}
+data: {MODEL_URL: "http://model:8080", REDIS_ADDR: "redis:6379"}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: model-config, namespace: shop}
+data: {MODEL_PATH: /models/sentiment.json, THRESHOLD: "0"}
+---
+# Throwaway credentials for a throwaway local cluster.
+apiVersion: v1
+kind: Secret
+metadata: {name: redis-auth, namespace: shop}
+stringData: {value: local-demo-only}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: model-license, namespace: shop}
+stringData: {value: local-demo-only}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: shop, labels: {app: redis}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      automountServiceAccountToken: false
+      containers:
+      - name: redis
+        image: redis:7.4.1-alpine
+        args: [redis-server, --save, "", --requirepass, $(REDIS_PASSWORD)]
+        ports: [{containerPort: 6379}]
+        readinessProbe:
+          tcpSocket: {port: 6379}
+          periodSeconds: 3
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom: {secretKeyRef: {name: redis-auth, key: value}}
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 500m, memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: model, namespace: shop, labels: {app: model}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: model}}
+  template:
+    metadata: {labels: {app: model}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      automountServiceAccountToken: false
+      containers:
+      - name: model
+        image: registry.shop.internal/model:1.0.0
+        args: [model]
+        ports: [{containerPort: 8080}]
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          periodSeconds: 3
+          timeoutSeconds: 5
+        envFrom: [{configMapRef: {name: model-config}}]
+        env:
+        - name: LICENSE_KEY
+          valueFrom: {secretKeyRef: {name: model-license, key: value}}
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 500m, memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway, namespace: shop, labels: {app: gateway}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: gateway}}
+  template:
+    metadata: {labels: {app: gateway}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      automountServiceAccountToken: false
+      containers:
+      - name: gateway
+        image: registry.shop.internal/gateway:1.0.0
+        args: [gateway]
+        ports: [{containerPort: 8080}]
+        readinessProbe:
+          httpGet: {path: /healthz, port: 8080}
+          periodSeconds: 3
+          timeoutSeconds: 5
+        envFrom: [{configMapRef: {name: gateway-config}}]
+        env:
+        - name: REDIS_PASSWORD
+          valueFrom: {secretKeyRef: {name: redis-auth, key: value}}
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 500m, memory: 128Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: prober, namespace: shop, labels: {app: prober}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: prober}}
+  template:
+    metadata: {labels: {app: prober}}
+    spec:
+      terminationGracePeriodSeconds: 1
+      automountServiceAccountToken: false
+      containers:
+      - name: prober
+        image: registry.shop.internal/prober:1.0.0
+        args: [prober]
+        resources:
+          requests: {cpu: 10m, memory: 16Mi}
+          limits: {cpu: 500m, memory: 128Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: shop, labels: {app: redis}}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379, targetPort: 6379}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: model, namespace: shop, labels: {app: model}}
+spec:
+  selector: {app: model}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gateway, namespace: shop, labels: {app: gateway}}
+spec:
+  selector: {app: gateway}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: redis-ingress, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: redis}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app: gateway}}}]
+    ports: [{port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: model-ingress, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: model}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app: gateway}}}]
+    ports: [{port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: gateway-ingress, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: gateway}}
+  policyTypes: [Ingress]
+  ingress:
+  - from: [{podSelector: {matchLabels: {app: prober}}}]
+    ports: [{port: 8080}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: oncall-viewer, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: oncall-namespace-viewer}
+subjects: [{kind: ServiceAccount, name: viewer, namespace: oncall}]

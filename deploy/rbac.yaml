@@ -1,0 +1,40 @@
+# Identity used by every diagnoser. Read-only, and no access to Secrets at all:
+# "list secrets" returns their values, so it is not granted even though it is a read.
+apiVersion: v1
+kind: Namespace
+metadata: {name: oncall}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: viewer, namespace: oncall}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: oncall-namespace-viewer}
+rules:
+- apiGroups: [""]
+  resources: [pods, pods/log, services, endpoints, configmaps, events]
+  verbs: [get, list, watch]
+- apiGroups: [apps]
+  resources: [deployments, replicasets]
+  verbs: [get, list, watch]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, watch]
+- apiGroups: [discovery.k8s.io]
+  resources: [endpointslices]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: oncall-node-viewer}
+rules:
+- apiGroups: [""]
+  resources: [nodes]
+  verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: oncall-node-viewer}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: oncall-node-viewer}
+subjects: [{kind: ServiceAccount, name: viewer, namespace: oncall}]
