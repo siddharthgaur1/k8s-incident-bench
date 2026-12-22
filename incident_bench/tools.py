@@ -54,7 +54,7 @@ def compact(text, limit):
 
 
 class ReadOnlyTools:
-    def __init__(self, kubeconfig, limit=2500):
+    def __init__(self, kubeconfig, limit=2200):
         self.kubeconfig, self.limit, self.calls = str(kubeconfig), limit, 0
 
     def _kubectl(self, *args):
@@ -88,17 +88,17 @@ class ReadOnlyTools:
         return [i for i in items if i["metadata"]["name"] != HIDDEN]
 
     def list(self, kind):
-        """`kubectl get <kind>` as a table, for the LLM."""
+        """`kubectl get <kind>` as a table, for the LLM. Only warnings, in the case of events."""
         kind = self._kind(kind)
         args = ["get", kind]
         if kind == "events":
-            args += ["--sort-by=.lastTimestamp",
+            args += ["--sort-by=.lastTimestamp", "--field-selector=type=Warning",
                      "-o=custom-columns=TYPE:.type,REASON:.reason,"
                      "OBJECT:.involvedObject.name,MESSAGE:.message"]
         elif kind in ("deployments", "replicasets", "services"):
             args += ["-o=wide"]
         rows = [r for r in self._kubectl(*args).splitlines() if HIDDEN not in r]
-        return compact("\n".join(rows), self.limit)
+        return compact("\n".join(rows), self.limit) or "(none)"
 
     def describe(self, kind, name):
         return compact(self._kubectl("describe", self._kind(kind), self._name(name)), self.limit)

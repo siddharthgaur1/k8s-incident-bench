@@ -1,4 +1,4 @@
-"""The demo shop: one stdlib-only image that runs as gateway, model or prober.
+r"""The demo shop: one stdlib-only image that runs as gateway, model or prober.
 
 prober --> gateway --> model
                   \--> redis   (request counter)

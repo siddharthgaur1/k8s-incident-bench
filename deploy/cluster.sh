@@ -16,11 +16,14 @@ kind get clusters 2>/dev/null | grep -qx $NAME ||
   kind create cluster --name $NAME --image kindest/node:v1.32.2 --config deploy/kind.yaml --wait 120s
 
 # Loaded as a single-platform archive: `kind load docker-image` fails on multi-arch
-# images when docker uses the containerd image store.
-docker save --platform linux/amd64 -o .state/images.tar redis:7.4.1-alpine \
-  $R/{model,gateway,prober}:1.0.0 $R/{model,gateway}:1.1.0
-kind load image-archive --name $NAME .state/images.tar
-rm .state/images.tar
+# images when docker uses the containerd image store. Older dockers lack the flag.
+load() {
+  docker save --platform linux/amd64 -o .state/images.tar "$@" 2>/dev/null ||
+    docker save -o .state/images.tar "$@"
+  kind load image-archive --name $NAME .state/images.tar
+  rm .state/images.tar
+}
+load redis:7.4.1-alpine $R/{model,gateway,prober}:1.0.0 $R/{model,gateway}:1.1.0
 
 kubectl apply -f deploy/rbac.yaml
 
@@ -29,9 +32,7 @@ kubectl -n kube-system rollout status ds/kindnet --timeout 60s
 if kubectl -n kube-system logs ds/kindnet | grep -c "error syncing nftables"; then
   echo "kindnet cannot enforce NetworkPolicy on this kernel: installing kube-router's firewall"
   docker pull -q cloudnativelabs/kube-router:v2.4.1
-  docker save --platform linux/amd64 -o .state/kr.tar cloudnativelabs/kube-router:v2.4.1
-  kind load image-archive --name $NAME .state/kr.tar
-  rm .state/kr.tar
+  load cloudnativelabs/kube-router:v2.4.1
   kubectl apply -f deploy/kube-router.yaml
   kubectl -n kube-system rollout status ds/kube-router --timeout 90s
 fi
