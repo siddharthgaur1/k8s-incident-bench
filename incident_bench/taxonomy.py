@@ -10,7 +10,7 @@ UNKNOWN = "unknown"  # what a diagnoser returns when it gives up; always scored 
 
 FAULT_TYPES = {
     "image_pull": "a container image cannot be pulled. Resource: the Deployment",
-    "oom_killed": "containers are killed for exceeding their memory limit. Resource: the Deployment",
+    "oom_killed": "containers are killed for exceeding the memory limit. Resource: the Deployment",
     "service_selector": "a Service selector matches no pods. Resource: the Service",
     "bad_config": "a value in a ConfigMap is wrong. Resource: the ConfigMap",
     "missing_secret": "a Secret that a pod needs does not exist. Resource: the Secret",

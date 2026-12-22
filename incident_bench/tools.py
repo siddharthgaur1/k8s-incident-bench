@@ -24,8 +24,8 @@ HIDDEN = "kube-root-ca.crt"  # present in every namespace, never relevant
 
 # Sections of `kubectl describe` that are long and never carry the answer.
 NOISE = re.compile(
-    r"\s*(Namespace|Priority|Service Account|Container ID|Image ID|IPs?|IP Famil.*|Host Ports?|Mounts|"
-    r"QoS Class|Tolerations|Volumes|Annotations|Session Affinity|Internal Traffic Policy|"
+    r"\s*(Namespace|Priority|Service Account|Container ID|Image ID|IPs?|IP Famil.*|Host Ports?|"
+    r"Mounts|QoS Class|Tolerations|Volumes|Annotations|Session Affinity|Internal Traffic Policy|"
     r"MinReadySeconds|System Info|Machine ID|Lease|PodCIDRs?|Created on|Start Time):"
 )
 

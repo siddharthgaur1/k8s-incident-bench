@@ -1,0 +1,25 @@
+[project]
+name = "k8s-incident-bench"
+version = "0.1.0"
+description = "Benchmark: can an LLM on-call agent find the root cause of injected Kubernetes faults?"
+requires-python = ">=3.11"
+dependencies = []  # standard library only; kubectl does the talking
+
+[project.optional-dependencies]
+dev = ["pytest==8.4.2", "ruff==0.14.8"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["incident_bench"]
+
+[tool.ruff]
+line-length = 100
+lint.select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["cluster: needs the kind cluster from deploy/cluster.sh"]
+addopts = "-m 'not cluster'"

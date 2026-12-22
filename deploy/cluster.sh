@@ -24,6 +24,18 @@ rm .state/images.tar
 
 kubectl apply -f deploy/rbac.yaml
 
+kubectl -n kube-system rollout status ds/kindnet --timeout 60s
+# grep -c, not -q: -q exits early, kubectl gets SIGPIPE, and pipefail turns a match into "false"
+if kubectl -n kube-system logs ds/kindnet | grep -c "error syncing nftables"; then
+  echo "kindnet cannot enforce NetworkPolicy on this kernel: installing kube-router's firewall"
+  docker pull -q cloudnativelabs/kube-router:v2.4.1
+  docker save --platform linux/amd64 -o .state/kr.tar cloudnativelabs/kube-router:v2.4.1
+  kind load image-archive --name $NAME .state/kr.tar
+  rm .state/kr.tar
+  kubectl apply -f deploy/kube-router.yaml
+  kubectl -n kube-system rollout status ds/kube-router --timeout 90s
+fi
+
 # A kubeconfig that holds only the read-only ServiceAccount's token.
 SERVER=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
 kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}' |

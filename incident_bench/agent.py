@@ -70,7 +70,7 @@ def parse(text):
         raise ToolError("reply was not valid JSON") from None
     if not isinstance(action, dict):
         raise ToolError("reply must be one JSON object")
-    if action.get("tool") == "answer" and action.get("fault_type") not in FAULT_TYPES:
+    if action.get("tool") == "answer" and str(action.get("fault_type")) not in FAULT_TYPES:
         raise ToolError(f"fault_type must be one of {', '.join(FAULT_TYPES)}")
     return action
 
