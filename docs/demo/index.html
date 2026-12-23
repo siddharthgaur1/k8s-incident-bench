@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>One incident, two diagnosers</title>
+<!-- Replays one incident from ../../results/llama3.2-3b-ci.jsonl (first image_pull). The actions are the
+     model's own replies. Only the total time was recorded, so the steps are spaced evenly. -->
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;background:#0d1117;color:#e6edf3;font:18px/1.4 Inter,system-ui,sans-serif;padding:44px 56px;position:relative}
+h1{font-size:34px;font-weight:650;letter-spacing:-.02em}
+.sub{color:#8b949e;font-size:19px;margin-top:6px}
+.cols{display:grid;grid-template-columns:1fr 400px;gap:56px;margin-top:30px}
+.head{display:flex;justify-content:space-between;font-weight:600;font-size:20px;padding-bottom:12px;border-bottom:1px solid #30363d}
+.head span{color:#8b949e;font-weight:400;font-variant-numeric:tabular-nums}
+.step{height:46px;display:flex;align-items:center;font:17px "DejaVu Sans Mono",monospace;border-bottom:1px solid #21262d;opacity:0}
+.step.on{opacity:1}.step mark{background:none;color:#d29922}
+.ans{font-weight:650;font-size:21px;margin-top:20px;opacity:0}.ans.on{opacity:1}.ans small{display:block;font-weight:400;font-size:16px;color:#8b949e;margin-top:2px}
+.good{color:#3fb950}.bad{color:#f85149}
+#end{position:absolute;left:56px;right:56px;bottom:88px;display:grid;grid-template-columns:1fr 400px;gap:56px;opacity:0}
+#end.on{opacity:1}.big{font-size:52px;font-weight:650;letter-spacing:-.03em;line-height:1.1}
+.lab{color:#8b949e;font-size:16px}
+.foot{position:absolute;left:56px;right:56px;bottom:36px;color:#8b949e;font-size:16px}
+</style>
+<h1>A deployment points at an image that doesn't exist</h1>
+<p class="sub">The same broken cluster goes to an AI agent and to a short rules script. Both can only read.</p>
+<div class="cols"><div><div class="head">AI agent, llama3.2:3b <span id="clock"></span></div><div id="steps"></div><div class="ans" id="a1"><span class="bad">Answer: no incident</span></div></div>
+<div><div class="head">Rules script <span id="rclock"></span></div><div class="ans" id="a2"><span class="good">Answer: image pull failure</span><small>on Deployment/model, correct</small></div></div></div>
+<div id="end"><div><div class="big bad">0 of 14</div><div class="lab">root causes found across the whole run</div></div><div><div class="big good">14 of 14</div><div class="lab">by rules written by the author of the faults</div></div></div>
+<div class="foot">Recorded run in GitHub Actions, 12x speed. Steps are evenly spaced: only the total time was logged.</div>
+<script>
+const S=['list pods','describe deployment model','describe deployment model &nbsp;<mark>"ImagePullBackOff"</mark>','logs model-775c48d656-2b6cj','answer&nbsp;<mark>"ImagePullBackOff"</mark>, not an allowed type','answer "none"'];
+const TOTAL=87,SPEED=12,T0=1.2,RULES=0.12,$=i=>document.getElementById(i);
+$('steps').innerHTML=S.map(s=>`<div class="step">${s}</div>`).join('');
+const DONE=T0+TOTAL/SPEED;window.DURATION=DONE+7;
+window.seek=t=>{const s=Math.max(0,Math.min(TOTAL,(t-T0)*SPEED));
+ $('clock').textContent=Math.round(s)+' s';$('rclock').textContent=t>=T0?RULES+' s':'0 s';
+ [...$('steps').children].forEach((e,i)=>e.classList.toggle('on',s>=TOTAL*(i+1)/S.length-.01));
+ $('a1').classList.toggle('on',t>=DONE);$('a2').classList.toggle('on',t>=T0+.05);$('end').classList.toggle('on',t>=DONE+1.5)};
+seek(0);
+if(!navigator.webdriver){const s=performance.now();(function f(){seek((performance.now()-s)/1000%DURATION);requestAnimationFrame(f)})()}
+</script>

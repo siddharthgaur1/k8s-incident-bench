@@ -1,5 +1,9 @@
 # k8s-incident-bench
 
+[![Portfolio](https://img.shields.io/badge/↩-siddharthgaur1-111827?style=flat-square)](https://github.com/siddharthgaur1)
+[![CI](https://github.com/siddharthgaur1/k8s-incident-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/siddharthgaur1/k8s-incident-bench/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 **Can a small LLM do on-call? Measured against a rules script, on real Kubernetes faults.**
 
 LLM on-call demos usually show one incident that worked. This benchmark breaks a small app on a
@@ -9,12 +13,64 @@ always finds a problem is penalised.
 
 It runs for free: a local open model on CPU, no API keys, no cloud.
 
+![Replay of one incident: the AI agent reads ImagePullBackOff, then answers that there is no incident; the rules script is right at once](docs/demo/demo.gif)
+
+<sub>Replay of one incident from a [recorded CI run](https://github.com/siddharthgaur1/k8s-incident-bench/actions/runs/51230134994). The actions are the model's own replies. [Video](docs/demo/demo.mp4) · Regenerate with `node docs/demo/render.js`.</sub>
+
+**So far: no, not this one.** `llama3.2:3b` found 0 of 14 root causes, and the rules script found all 14
+of the same incidents. The model often had the evidence. In the incident above it wrote
+"ImagePullBackOff" twice, and then answered that nothing was wrong. In 8 of the 14 incidents its final
+answer was "no incident", so its one correct answer, on the healthy control, says little.
+
 ## Results
 
 These tables are generated from the raw files in [`results/`](results) by `make report`, and a
 unit test fails if they drift apart. Brackets are 95% Wilson intervals.
 
 <!-- results:begin (generated, do not edit) -->
+
+### `results/llama3.2-3b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (llama3.2:3b) | 0/14 = 0% [0%, 22%] | 1/14 = 7% [1%, 31%] | 0/14 = 0% [0%, 22%] | 0/1 = 0% [0%, 79%] | 2 | 104.2s | 8 |
+| rules | 14/14 = 100% [78%, 100%] | 14/14 = 100% [78%, 100%] | 14/14 = 100% [78%, 100%] | 0/1 = 0% [0%, 79%] | 0 | 0.2s | 4 |
+
+Solved per fault type:
+
+| Fault | llm (llama3.2:3b) | rules |
+|---|---|---|
+| bad_app_version | 0/1 | 1/1 |
+| bad_config | 0/2 | 2/2 |
+| cpu_throttling | 0/1 | 1/1 |
+| image_pull | 0/2 | 2/2 |
+| missing_secret | 0/1 | 1/1 |
+| network_policy | 0/1 | 1/1 |
+| oom_killed | 0/1 | 1/1 |
+| readiness_probe | 0/2 | 2/2 |
+| scaled_to_zero | 0/1 | 1/1 |
+| service_selector | 0/1 | 1/1 |
+| unschedulable | 0/1 | 1/1 |
+| none (control) | 1/1 | 1/1 |
+
+Wrong answers (14):
+
+- llm (llama3.2:3b): `oom_killed` on `Deployment/model` → `none` on `none`
+- llm (llama3.2:3b): `unschedulable` on `Deployment/model` → `none` on `none`
+- llm (llama3.2:3b): `cpu_throttling` on `Deployment/model` → `none` on `none`
+- llm (llama3.2:3b): `readiness_probe` on `Deployment/model` → `bad_app_version` on `model-776545f48f-868z9`
+- llm (llama3.2:3b): `bad_app_version` on `Deployment/model` → `service_selector` on `prober`
+- llm (llama3.2:3b): `service_selector` on `Service/model` → `unknown` on `none`
+- llm (llama3.2:3b): `bad_config` on `ConfigMap/gateway-config` → `none` on `none`
+- llm (llama3.2:3b): `network_policy` on `NetworkPolicy/model-ingress` → `bad_config` on `model-config/model-config`
+- llm (llama3.2:3b): `missing_secret` on `Secret/redis-auth` → `unknown` on `none`
+- llm (llama3.2:3b): `image_pull` on `Deployment/model` → `none` on `none`
+- llm (llama3.2:3b): `scaled_to_zero` on `Deployment/redis` → `none` on `none`
+- llm (llama3.2:3b): `readiness_probe` on `Deployment/gateway` → `none` on `none`
+- llm (llama3.2:3b): `image_pull` on `Deployment/gateway` → `none` on `none`
+- llm (llama3.2:3b): `bad_config` on `ConfigMap/model-config` → `bad_config` on `model-config/MODEL_PATH`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
 ### `results/rules-local.jsonl`
 
@@ -44,10 +100,6 @@ Wrong answers (1):
 - rules: `bad_config` on `ConfigMap/model-config` → `unknown` on `none`
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
-
-### LLM agent
-
-Pending CI run: no LLM result file is committed yet.
 
 <!-- results:end -->
 
