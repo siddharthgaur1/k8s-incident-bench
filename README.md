@@ -293,6 +293,7 @@ Any OpenAI-compatible provider works: set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_A
 **In CI:** [`bench.yml`](.github/workflows/bench.yml) does all of this on a GitHub runner, by hand
 or when the measured code changes. For a hosted model, save its key as the repository secret
 `LLM_API_KEY` and fill in `base_url` when you start the run; that costs whatever the provider charges.
+Rate limits are waited out, which makes the recorded time longer.
 It prints the table and the raw JSONL in the job log. To publish
 a run, save its `llm-ci.jsonl` artifact in `results/`, run `make report`, and commit both. A run
 takes up to an hour.

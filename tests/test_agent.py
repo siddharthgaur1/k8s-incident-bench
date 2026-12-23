@@ -40,6 +40,11 @@ def llm():
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             state["requests"].append((self.path, body))
             reply = state["replies"].pop(0) if state["replies"] else None
+            if reply == "429":
+                self.send_response(429)
+                self.send_header("Retry-After", "0")
+                self.end_headers()
+                return
             data = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
             self.send_response(200 if reply else 500)
             self.end_headers()
@@ -93,6 +98,13 @@ def test_steps_are_bounded_and_the_last_turn_is_announced(llm):
 def test_provider_failure_is_no_answer_not_a_crash(llm):
     d, _, _ = llm([])
     assert d.fault_type == UNKNOWN and "llm call failed" in d.error
+
+
+def test_rate_limit_is_retried_and_costs_no_step(llm):
+    d, _, requests = llm(["429", "429", ANSWER])
+    assert (d.fault_type, d.steps, len(requests)) == ("image_pull", 1, 3)
+    d, _, _ = llm(["429"] * 20)
+    assert d.fault_type == UNKNOWN and "429" in d.error
 
 
 def test_prompt_offers_every_fault_type():
