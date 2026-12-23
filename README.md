@@ -210,7 +210,7 @@ Any OpenAI-compatible provider works: set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_A
 **In CI:** [`bench.yml`](.github/workflows/bench.yml) does all of this on a GitHub runner, by hand
 or when the measured code changes. It prints the table and the raw JSONL in the job log. To publish
 a run, save its `llm-ci.jsonl` artifact in `results/`, run `make report`, and commit both. A run
-can take up to 60 minutes of the 2,000 free monthly minutes that a private repository gets.
+takes up to an hour.
 
 ## Design decisions
 
