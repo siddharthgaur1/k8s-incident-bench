@@ -17,10 +17,17 @@ It runs for free: a local open model on CPU, no API keys, no cloud.
 
 <sub>Replay of one incident from a [recorded CI run](https://github.com/siddharthgaur1/k8s-incident-bench/actions/runs/51230134994). The actions are the model's own replies. [Video](docs/demo/demo.mp4) · Regenerate with `node docs/demo/render.js`.</sub>
 
-**So far: no, not this one.** `llama3.2:3b` found 0 of 14 root causes, and the rules script found all 14
-of the same incidents. The model often had the evidence. In the incident above it wrote
-"ImagePullBackOff" twice, and then answered that nothing was wrong. In 8 of the 14 incidents its final
-answer was "no incident", so its one correct answer, on the healthy control, says little.
+**So far: no, neither of these.** The rules script solved every one of the same incidents.
+
+| Model | Root causes found | Incidents | Median time |
+|---|---|---|---|
+| `llama3.2:3b` | 0 | 14 | 104 s |
+| `qwen2.5:7b` | 1 | 6 | 337 s |
+
+The larger model looked in the right place more often (the right resource in 4 of 6) but named the wrong
+fault. It got through fewer incidents because it is slower on a CPU, so six incidents is too few to rank
+the two models. The smaller one often had the evidence and ignored it: in the incident above it wrote
+"ImagePullBackOff" twice, then answered that nothing was wrong.
 
 ## Results
 
@@ -69,6 +76,34 @@ Wrong answers (14):
 - llm (llama3.2:3b): `readiness_probe` on `Deployment/gateway` → `none` on `none`
 - llm (llama3.2:3b): `image_pull` on `Deployment/gateway` → `none` on `none`
 - llm (llama3.2:3b): `bad_config` on `ConfigMap/model-config` → `bad_config` on `model-config/MODEL_PATH`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
+### `results/qwen2.5-7b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (qwen2.5:7b) | 1/6 = 17% [3%, 56%] | 2/6 = 33% [10%, 70%] | 4/6 = 67% [30%, 90%] | n/a | 0 | 336.5s | 7 |
+| rules | 6/6 = 100% [61%, 100%] | 6/6 = 100% [61%, 100%] | 6/6 = 100% [61%, 100%] | n/a | 0 | 0.3s | 4 |
+
+Solved per fault type:
+
+| Fault | llm (qwen2.5:7b) | rules |
+|---|---|---|
+| bad_app_version | 1/1 | 1/1 |
+| cpu_throttling | 0/1 | 1/1 |
+| oom_killed | 0/1 | 1/1 |
+| readiness_probe | 0/1 | 1/1 |
+| service_selector | 0/1 | 1/1 |
+| unschedulable | 0/1 | 1/1 |
+
+Wrong answers (5):
+
+- llm (qwen2.5:7b): `oom_killed` on `Deployment/model` → `bad_app_version` on `Deployment/model`
+- llm (qwen2.5:7b): `unschedulable` on `Deployment/model` → `scaled_to_zero` on `deployment/model`
+- llm (qwen2.5:7b): `cpu_throttling` on `Deployment/model` → `bad_app_version` on `Deployment/gateway`
+- llm (qwen2.5:7b): `readiness_probe` on `Deployment/model` → `scaled_to_zero` on `deployment/model`
+- llm (qwen2.5:7b): `service_selector` on `Service/model` → `service_selector` on `service/gateway`
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
