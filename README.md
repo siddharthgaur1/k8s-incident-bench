@@ -17,17 +17,25 @@ It runs for free: a local open model on CPU, no API keys, no cloud.
 
 <sub>Replay of one incident from a [recorded CI run](https://github.com/siddharthgaur1/k8s-incident-bench/actions/runs/51230134994). The actions are the model's own replies. [Video](docs/demo/demo.mp4) · Regenerate with `node docs/demo/render.js`.</sub>
 
-**So far: no, neither of these.** The rules script solved every one of the same incidents.
+**So far: no, none of these four.** On the same incidents, the rules script missed one in total.
 
-| Model | Root causes found | Incidents | Median time |
+| Model | Root causes found | Rules script | Median time |
 |---|---|---|---|
-| `llama3.2:3b` | 0 | 14 | 104 s |
-| `qwen2.5:7b` | 1 | 6 | 337 s |
+| `gemma3:4b` | 4 of 16 | 15 of 16 | 65 s |
+| `qwen2.5:7b` | 1 of 6 | 6 of 6 | 337 s |
+| `llama3.2:3b` | 0 of 14 | 14 of 14 | 104 s |
+| `phi4-mini:3.8b` | 0 of 7 | 7 of 7 | 286 s |
 
-The larger model looked in the right place more often (the right resource in 4 of 6) but named the wrong
-fault. It got through fewer incidents because it is slower on a CPU, so six incidents is too few to rank
-the two models. The smaller one often had the evidence and ignored it: in the incident above it wrote
+`gemma3:4b` found the faults that Kubernetes names outright, such as `ImagePullBackOff` and `OOMKilled`.
+It blamed the configuration for most of the others, and it reported a fault on the one healthy control
+it saw. `phi4-mini:3.8b` used all eight steps every time and never named the right fault.
+
+`qwen2.5:7b` looked in the right place more often (the right resource in 4 of 6) but named the wrong
+fault. The slower models got through fewer incidents in the same time, so these counts are too small to
+rank the four models. `llama3.2:3b` often had the evidence and ignored it: in the incident above it wrote
 "ImagePullBackOff" twice, then answered that nothing was wrong.
+
+The longer story: [Four small LLMs did on-call. A rules script beat them all.](writeup/four-small-llms-did-on-call.md)
 
 ## Results
 
@@ -35,6 +43,49 @@ These tables are generated from the raw files in [`results/`](results) by `make 
 unit test fails if they drift apart. Brackets are 95% Wilson intervals.
 
 <!-- results:begin (generated, do not edit) -->
+
+### `results/gemma3-4b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (gemma3:4b) | 4/16 = 25% [10%, 49%] | 6/16 = 38% [18%, 61%] | 6/16 = 38% [18%, 61%] | 1/1 = 100% [21%, 100%] | 0 | 64.8s | 3 |
+| rules | 15/16 = 94% [72%, 99%] | 15/16 = 94% [72%, 99%] | 15/16 = 94% [72%, 99%] | 0/1 = 0% [0%, 79%] | 1 | 0.3s | 4 |
+
+Solved per fault type:
+
+| Fault | llm (gemma3:4b) | rules |
+|---|---|---|
+| bad_app_version | 0/1 | 1/1 |
+| bad_config | 0/2 | 2/2 |
+| cpu_throttling | 0/1 | 1/1 |
+| image_pull | 2/2 | 2/2 |
+| missing_secret | 0/1 | 0/1 |
+| network_policy | 0/2 | 2/2 |
+| oom_killed | 1/1 | 1/1 |
+| readiness_probe | 0/2 | 2/2 |
+| scaled_to_zero | 1/2 | 2/2 |
+| service_selector | 0/1 | 1/1 |
+| unschedulable | 0/1 | 1/1 |
+| none (control) | 0/1 | 1/1 |
+
+Wrong answers (14):
+
+- llm (gemma3:4b): `unschedulable` on `Deployment/model` → `scaled_to_zero` on `Deployment/model`
+- llm (gemma3:4b): `cpu_throttling` on `Deployment/model` → `bad_config` on `Deployment/model-6bb45f8d84-hcb2x`
+- llm (gemma3:4b): `readiness_probe` on `Deployment/model` → `bad_config` on `deployment/model-776545f48f-l72v5`
+- llm (gemma3:4b): `bad_app_version` on `Deployment/model` → `bad_config` on `Deployment/model`
+- llm (gemma3:4b): `service_selector` on `Service/model` → `bad_config` on `deployment/model-79c9bc9f4-wkgph`
+- llm (gemma3:4b): `bad_config` on `ConfigMap/gateway-config` → `bad_config` on `Deployment/model`
+- llm (gemma3:4b): `network_policy` on `NetworkPolicy/model-ingress` → `bad_config` on `Deployment/model-79c9bc9f4-btgfh`
+- rules: `missing_secret` on `Secret/redis-auth` → `unknown` on `none`
+- llm (gemma3:4b): `missing_secret` on `Secret/redis-auth` → `bad_config` on `deployment/gateway-55c6897689`
+- llm (gemma3:4b): `none` on `none` → `bad_app_version` on `model/model-79c9bc9f4-z8zk6`
+- llm (gemma3:4b): `scaled_to_zero` on `Deployment/redis` → `none` on `none`
+- llm (gemma3:4b): `readiness_probe` on `Deployment/gateway` → `bad_config` on `deployment/model-79c9bc9f4-4tgpd`
+- llm (gemma3:4b): `bad_config` on `ConfigMap/model-config` → `bad_config` on `deployment/model-74b7b86879-qtfw5`
+- llm (gemma3:4b): `network_policy` on `NetworkPolicy/redis-ingress` → `service_selector` on `Service/gateway`
+
+Invalid trials (symptom never appeared, not scored): 1. Failed reverts: 0.
 
 ### `results/llama3.2-3b-ci.jsonl`
 
@@ -76,6 +127,37 @@ Wrong answers (14):
 - llm (llama3.2:3b): `readiness_probe` on `Deployment/gateway` → `none` on `none`
 - llm (llama3.2:3b): `image_pull` on `Deployment/gateway` → `none` on `none`
 - llm (llama3.2:3b): `bad_config` on `ConfigMap/model-config` → `bad_config` on `model-config/MODEL_PATH`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
+### `results/phi4-mini-3.8b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (phi4-mini:3.8b) | 0/7 = 0% [0%, 35%] | 0/7 = 0% [0%, 35%] | 0/7 = 0% [0%, 35%] | n/a | 2 | 286.2s | 8 |
+| rules | 7/7 = 100% [65%, 100%] | 7/7 = 100% [65%, 100%] | 7/7 = 100% [65%, 100%] | n/a | 0 | 0.4s | 5 |
+
+Solved per fault type:
+
+| Fault | llm (phi4-mini:3.8b) | rules |
+|---|---|---|
+| bad_app_version | 0/1 | 1/1 |
+| bad_config | 0/1 | 1/1 |
+| cpu_throttling | 0/1 | 1/1 |
+| oom_killed | 0/1 | 1/1 |
+| readiness_probe | 0/1 | 1/1 |
+| service_selector | 0/1 | 1/1 |
+| unschedulable | 0/1 | 1/1 |
+
+Wrong answers (7):
+
+- llm (phi4-mini:3.8b): `oom_killed` on `Deployment/model` → `unknown` on `none`
+- llm (phi4-mini:3.8b): `unschedulable` on `Deployment/model` → `unknown` on `none`
+- llm (phi4-mini:3.8b): `cpu_throttling` on `Deployment/model` → `missing_secret` on `secret/redis-auth`
+- llm (phi4-mini:3.8b): `readiness_probe` on `Deployment/model` → `network_policy` on `none`
+- llm (phi4-mini:3.8b): `bad_app_version` on `Deployment/model` → `none` on `none`
+- llm (phi4-mini:3.8b): `service_selector` on `Service/model` → `none` on `none`
+- llm (phi4-mini:3.8b): `bad_config` on `ConfigMap/gateway-config` → `none` on `none`
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
@@ -139,9 +221,10 @@ Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 <!-- results:end -->
 
 Read them together with the [limitations](#limitations). The most important one: the same author
-wrote the rules and the faults. The rules' one miss is a ConfigMap threshold that makes every
-answer "negative" while nothing crashes and no image changes. No rule covers that, and none was
-added afterwards.
+wrote the rules and the faults. The rules missed twice. One was a ConfigMap threshold that
+makes every answer "negative" while nothing crashes and no image changes, which no rule covers. The
+other was a deleted Secret they had recognised in every earlier run; the recorded output does not show
+why no rule matched that time. No rule was added or changed afterwards.
 
 ## How it works
 
@@ -208,9 +291,12 @@ make bench-llm
 Any OpenAI-compatible provider works: set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
 
 **In CI:** [`bench.yml`](.github/workflows/bench.yml) does all of this on a GitHub runner, by hand
-or when the measured code changes. It prints the table and the raw JSONL in the job log. To publish
+or when the measured code changes. For a hosted model, save its key as the repository secret
+`LLM_API_KEY` and fill in `base_url` when you start the run; that costs whatever the provider charges.
+Rate limits are waited out, which makes the recorded time longer.
+It prints the table and the raw JSONL in the job log. To publish
 a run, save its `llm-ci.jsonl` artifact in `results/`, run `make report`, and commit both. A run
-can take up to 60 minutes of the 2,000 free monthly minutes that a private repository gets.
+takes up to an hour.
 
 ## Design decisions
 

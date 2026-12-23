@@ -15,8 +15,11 @@ NS = "shop"
 
 class Kube:
     def run(self, *args, stdin=None, check=True):
-        p = subprocess.run(["kubectl", "--kubeconfig", str(ADMIN), "-n", NS, *args],
-                           input=stdin, capture_output=True, text=True, timeout=180)
+        try:
+            p = subprocess.run(["kubectl", "--kubeconfig", str(ADMIN), "-n", NS, *args],
+                               input=stdin, capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired as e:  # not a TimeoutError, which is what callers catch
+            raise TimeoutError(f"kubectl {' '.join(args)}: no answer after {e.timeout:g}s") from e
         if check and p.returncode:
             raise RuntimeError(f"kubectl {' '.join(args)}: {p.stderr.strip()}")
         return p.stdout

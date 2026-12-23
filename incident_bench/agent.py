@@ -6,6 +6,7 @@ and with providers whose tool-call support differs.
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -33,6 +34,9 @@ fault_type "none" and resource "none". Symptoms often show up far from their cau
 the evidence before you answer."""
 
 
+RATE_LIMIT_RETRIES = 6
+
+
 class ChatClient:
     def __init__(self, base_url=None, model=None, api_key=None, timeout=300):
         self.base_url = (base_url or os.environ.get("LLM_BASE_URL")
@@ -47,8 +51,19 @@ class ChatClient:
         req = urllib.request.Request(
             self.base_url + "/chat/completions", json.dumps(body).encode(),
             {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"})
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            return json.load(r)["choices"][0]["message"]["content"] or ""
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                    return json.load(r)["choices"][0]["message"]["content"] or ""
+            except urllib.error.HTTPError as e:
+                # A rate limit is not a wrong diagnosis, so it must not count as "no answer".
+                if e.code != 429 or attempt == RATE_LIMIT_RETRIES:
+                    raise
+                try:
+                    wait = float(e.headers.get("Retry-After", ""))
+                except ValueError:
+                    wait = 2 ** (attempt + 1)
+                time.sleep(max(0, min(wait, 60)))
 
 
 def act(tools, action):
