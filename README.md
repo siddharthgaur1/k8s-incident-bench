@@ -35,6 +35,8 @@ fault. The slower models got through fewer incidents in the same time, so these 
 rank the four models. `llama3.2:3b` often had the evidence and ignored it: in the incident above it wrote
 "ImagePullBackOff" twice, then answered that nothing was wrong.
 
+The longer story: [Four small LLMs did on-call. A rules script beat them all.](writeup/four-small-llms-did-on-call.md)
+
 ## Results
 
 These tables are generated from the raw files in [`results/`](results) by `make report`, and a
@@ -289,7 +291,9 @@ make bench-llm
 Any OpenAI-compatible provider works: set `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
 
 **In CI:** [`bench.yml`](.github/workflows/bench.yml) does all of this on a GitHub runner, by hand
-or when the measured code changes. It prints the table and the raw JSONL in the job log. To publish
+or when the measured code changes. For a hosted model, save its key as the repository secret
+`LLM_API_KEY` and fill in `base_url` when you start the run; that costs whatever the provider charges.
+It prints the table and the raw JSONL in the job log. To publish
 a run, save its `llm-ci.jsonl` artifact in `results/`, run `make report`, and commit both. A run
 takes up to an hour.
 

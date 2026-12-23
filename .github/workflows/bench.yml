@@ -1,10 +1,12 @@
-# Everything here is free: a local open model on the runner's own CPU, no API keys.
+# Free by default: a local open model on the runner's own CPU, no API keys. To measure a hosted
+# model instead, save its key as the repository secret LLM_API_KEY and fill in base_url.
 # A run takes up to an hour, so it only starts by hand or when the code being measured changes.
 name: bench
 on:
   workflow_dispatch:
     inputs:
-      model: {description: Ollama model tag, default: "llama3.2:3b"}
+      model: {description: Ollama tag or the provider's model name, default: "llama3.2:3b"}
+      base_url: {description: "Hosted OpenAI-compatible API, such as https://api.openai.com/v1 (empty = Ollama)", default: ""}
       trials: {description: Rounds over the fault catalogue, default: "3"}
       budget_minutes: {description: Start no new incident after this many minutes, default: "42"}
   push:
@@ -16,7 +18,7 @@ concurrency:  # per model, so that several models can be measured at once
   cancel-in-progress: true
 env:
   LLM_MODEL: ${{ inputs.model || 'llama3.2:3b' }}
-  LLM_BASE_URL: http://127.0.0.1:11434/v1
+  LLM_BASE_URL: ${{ inputs.base_url || 'http://127.0.0.1:11434/v1' }}
   OLLAMA_CONTEXT_LENGTH: "8192"  # the default is smaller and truncates silently
   OLLAMA_KEEP_ALIVE: "-1"
   OLLAMA_NUM_PARALLEL: "1"
@@ -37,6 +39,7 @@ jobs:
         sudo install kind /usr/local/bin/kind && rm kind
 
     - name: Install Ollama and pull the model
+      if: ${{ !inputs.base_url }}
       run: |
         curl -fsSL https://ollama.com/install.sh | sh
         sudo systemctl stop ollama || true
@@ -45,11 +48,20 @@ jobs:
         ollama pull "$LLM_MODEL" 2>&1 | tail -1
         ollama run "$LLM_MODEL" "Reply with OK" </dev/null && ollama ps
 
+    # A refused key or parameter would otherwise be scored as a wrong answer to every incident.
+    - name: Check that the model answers
+      env:
+        LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      run: |
+        python -c 'from incident_bench.agent import ChatClient; print(ChatClient().chat([{"role": "user", "content": "Reply with the JSON object {\"ok\": true}"}]))'
+
     - run: ./deploy/cluster.sh
     - name: RBAC and leak checks on the live cluster
       run: pytest -q -m cluster
 
     - name: Run both diagnosers on the same incidents
+      env:
+        LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       run: |
         python -m incident_bench bench --diagnosers rules llm --out "$OUT" --skip-revert-check \
           --trials "${{ inputs.trials || '3' }}" --budget-minutes "${{ inputs.budget_minutes || '42' }}"
