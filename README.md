@@ -17,25 +17,33 @@ It runs for free: a local open model on CPU, no API keys, no cloud.
 
 <sub>Replay of one incident from a [recorded CI run](https://github.com/siddharthgaur1/k8s-incident-bench/actions/runs/51230134994). The actions are the model's own replies. [Video](docs/demo/demo.mp4) · Regenerate with `node docs/demo/render.js`.</sub>
 
-**So far: no, none of these four.** On the same incidents, the rules script missed one in total.
+**So far: no, none of these eight.** Together they found 24 of 129 root causes. On the same incidents,
+the rules script missed one.
 
 | Model | Root causes found | Rules script | Median time |
 |---|---|---|---|
+| `ministral-3:3b` | 8 of 18 | 18 of 18 | 84 s |
 | `gemma3:4b` | 4 of 16 | 15 of 16 | 65 s |
+| `qwen2.5:3b` | 5 of 23 | 23 of 23 | 60 s |
 | `qwen2.5:7b` | 1 of 6 | 6 of 6 | 337 s |
+| `qwen3:4b-instruct` | 3 of 18 | 18 of 18 | 79 s |
+| `granite4:tiny-h` | 3 of 27 | 27 of 27 | 50 s |
 | `llama3.2:3b` | 0 of 14 | 14 of 14 | 104 s |
 | `phi4-mini:3.8b` | 0 of 7 | 7 of 7 | 286 s |
 
-`gemma3:4b` found the faults that Kubernetes names outright, such as `ImagePullBackOff` and `OOMKilled`.
-It blamed the configuration for most of the others, and it reported a fault on the one healthy control
-it saw. `phi4-mini:3.8b` used all eight steps every time and never named the right fault.
+`ministral-3:3b` did best and solved seven different kinds of fault, but it also reported a fault on both
+healthy controls it saw. The others mostly found what Kubernetes names outright: `image_pull` was solved in
+11 of 14 tries, and everything else in 13 of 115. No model solved a CPU limit or a network policy.
 
-`qwen2.5:7b` looked in the right place more often (the right resource in 4 of 6) but named the wrong
-fault. The slower models got through fewer incidents in the same time, so these counts are too small to
-rank the four models. `llama3.2:3b` often had the evidence and ignored it: in the incident above it wrote
-"ImagePullBackOff" twice, then answered that nothing was wrong.
+`granite4:tiny-h` and `qwen3:4b-instruct` often gave a diagnosis in the wrong JSON shape until their steps ran
+out, which counts as no answer. Reading those replies anyway would move `qwen3` from 3 to 6 and `ministral-3`
+from 8 to 9, and nobody else. `llama3.2:3b` often had the evidence and ignored it: in the incident above it
+wrote "ImagePullBackOff" twice, then answered that nothing was wrong.
 
-The longer story: [Four small LLMs did on-call. A rules script beat them all.](writeup/four-small-llms-did-on-call.md)
+Slower models got through fewer incidents in the same time, and the samples are small, so do not read this as
+a ranking.
+
+The longer story: [Eight small LLMs did on-call. A rules script beat them all.](writeup/four-small-llms-did-on-call.md)
 
 ## Results
 
@@ -87,6 +95,60 @@ Wrong answers (14):
 
 Invalid trials (symptom never appeared, not scored): 1. Failed reverts: 0.
 
+### `results/granite4-tiny-h-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (granite4:tiny-h) | 3/27 = 11% [4%, 28%] | 3/27 = 11% [4%, 28%] | 5/27 = 19% [8%, 37%] | 0/2 = 0% [0%, 66%] | 16 | 49.7s | 8 |
+| rules | 27/27 = 100% [88%, 100%] | 27/27 = 100% [88%, 100%] | 27/27 = 100% [88%, 100%] | 0/2 = 0% [0%, 66%] | 0 | 0.2s | 3 |
+
+Solved per fault type:
+
+| Fault | llm (granite4:tiny-h) | rules |
+|---|---|---|
+| bad_app_version | 0/2 | 2/2 |
+| bad_config | 0/2 | 2/2 |
+| cpu_throttling | 0/3 | 3/3 |
+| image_pull | 3/3 | 3/3 |
+| missing_secret | 0/3 | 3/3 |
+| network_policy | 0/2 | 2/2 |
+| oom_killed | 0/2 | 2/2 |
+| readiness_probe | 0/2 | 2/2 |
+| scaled_to_zero | 0/3 | 3/3 |
+| service_selector | 0/2 | 2/2 |
+| unschedulable | 0/3 | 3/3 |
+| none (control) | 1/2 | 2/2 |
+
+Wrong answers (25):
+
+- llm (granite4:tiny-h): `oom_killed` on `Deployment/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `unschedulable` on `Deployment/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `cpu_throttling` on `Deployment/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `readiness_probe` on `Deployment/model` → `none` on `none`
+- llm (granite4:tiny-h): `bad_app_version` on `Deployment/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `service_selector` on `Service/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `bad_config` on `ConfigMap/gateway-config` → `unknown` on `none`
+- llm (granite4:tiny-h): `network_policy` on `NetworkPolicy/model-ingress` → `unknown` on `none`
+- llm (granite4:tiny-h): `missing_secret` on `Secret/redis-auth` → `image_pull` on `Deployment/gateway-6b9fc88f45-fgr56`
+- llm (granite4:tiny-h): `scaled_to_zero` on `Deployment/redis` → `none` on `none`
+- llm (granite4:tiny-h): `readiness_probe` on `Deployment/gateway` → `unknown` on `none`
+- llm (granite4:tiny-h): `bad_config` on `ConfigMap/model-config` → `unknown` on `none`
+- llm (granite4:tiny-h): `network_policy` on `NetworkPolicy/redis-ingress` → `none` on `none`
+- llm (granite4:tiny-h): `scaled_to_zero` on `Deployment/model` → `none` on `none`
+- llm (granite4:tiny-h): `none` on `none` → `unknown` on `none`
+- llm (granite4:tiny-h): `unschedulable` on `Deployment/gateway` → `scaled_to_zero` on `Deployment/gateway`
+- llm (granite4:tiny-h): `oom_killed` on `Deployment/gateway` → `image_pull` on `Deployment/gateway`
+- llm (granite4:tiny-h): `bad_app_version` on `Deployment/gateway` → `unknown` on `none`
+- llm (granite4:tiny-h): `missing_secret` on `Secret/model-license` → `scaled_to_zero` on `Deployment/model`
+- llm (granite4:tiny-h): `service_selector` on `Service/gateway` → `unknown` on `none`
+- llm (granite4:tiny-h): `cpu_throttling` on `Deployment/gateway` → `unknown` on `none`
+- llm (granite4:tiny-h): `unschedulable` on `Deployment/redis` → `unknown` on `none`
+- llm (granite4:tiny-h): `missing_secret` on `Secret/redis-auth` → `unknown` on `none`
+- llm (granite4:tiny-h): `cpu_throttling` on `Deployment/model` → `unknown` on `none`
+- llm (granite4:tiny-h): `scaled_to_zero` on `Deployment/gateway` → `none` on `none`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
 ### `results/llama3.2-3b-ci.jsonl`
 
 | Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
@@ -130,6 +192,47 @@ Wrong answers (14):
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
+### `results/ministral-3-3b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (ministral-3:3b) | 8/18 = 44% [25%, 66%] | 11/18 = 61% [39%, 80%] | 9/18 = 50% [29%, 71%] | 2/2 = 100% [34%, 100%] | 1 | 83.6s | 8 |
+| rules | 18/18 = 100% [82%, 100%] | 18/18 = 100% [82%, 100%] | 18/18 = 100% [82%, 100%] | 0/2 = 0% [0%, 66%] | 0 | 0.2s | 3.5 |
+
+Solved per fault type:
+
+| Fault | llm (ministral-3:3b) | rules |
+|---|---|---|
+| bad_app_version | 0/1 | 1/1 |
+| bad_config | 1/2 | 2/2 |
+| cpu_throttling | 0/1 | 1/1 |
+| image_pull | 2/2 | 2/2 |
+| missing_secret | 1/1 | 1/1 |
+| network_policy | 0/2 | 2/2 |
+| oom_killed | 1/2 | 2/2 |
+| readiness_probe | 1/2 | 2/2 |
+| scaled_to_zero | 1/2 | 2/2 |
+| service_selector | 0/1 | 1/1 |
+| unschedulable | 1/2 | 2/2 |
+| none (control) | 0/2 | 2/2 |
+
+Wrong answers (12):
+
+- llm (ministral-3:3b): `oom_killed` on `Deployment/model` → `unknown` on `none`
+- llm (ministral-3:3b): `unschedulable` on `Deployment/model` → `cpu_throttling` on `Deployment/model`
+- llm (ministral-3:3b): `cpu_throttling` on `Deployment/model` → `readiness_probe` on `Deployment/gateway`
+- llm (ministral-3:3b): `readiness_probe` on `Deployment/model` → `readiness_probe` on `Deployment/gateway`
+- llm (ministral-3:3b): `bad_app_version` on `Deployment/model` → `network_policy` on `Service/gateway`
+- llm (ministral-3:3b): `service_selector` on `Service/model` → `service_selector` on `Service/gateway`
+- llm (ministral-3:3b): `bad_config` on `ConfigMap/gateway-config` → `scaled_to_zero` on `Deployment/gateway`
+- llm (ministral-3:3b): `network_policy` on `NetworkPolicy/model-ingress` → `service_selector` on `Service/model`
+- llm (ministral-3:3b): `none` on `none` → `readiness_probe` on `Deployment/gateway`
+- llm (ministral-3:3b): `scaled_to_zero` on `Deployment/redis` → `readiness_probe` on `Deployment/model`
+- llm (ministral-3:3b): `network_policy` on `NetworkPolicy/redis-ingress` → `network_policy` on `networkpolicies`
+- llm (ministral-3:3b): `none` on `none` → `readiness_probe` on `Deployment/model`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
 ### `results/phi4-mini-3.8b-ci.jsonl`
 
 | Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
@@ -161,6 +264,54 @@ Wrong answers (7):
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
+### `results/qwen2.5-3b-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (qwen2.5:3b) | 5/23 = 22% [10%, 42%] | 6/23 = 26% [13%, 46%] | 6/23 = 26% [13%, 46%] | 1/2 = 50% [9%, 91%] | 5 | 60.1s | 8 |
+| rules | 23/23 = 100% [86%, 100%] | 23/23 = 100% [86%, 100%] | 23/23 = 100% [86%, 100%] | 0/2 = 0% [0%, 66%] | 0 | 0.1s | 3 |
+
+Solved per fault type:
+
+| Fault | llm (qwen2.5:3b) | rules |
+|---|---|---|
+| bad_app_version | 1/2 | 2/2 |
+| bad_config | 0/2 | 2/2 |
+| cpu_throttling | 0/2 | 2/2 |
+| image_pull | 3/3 | 3/3 |
+| missing_secret | 1/2 | 2/2 |
+| network_policy | 0/2 | 2/2 |
+| oom_killed | 0/2 | 2/2 |
+| readiness_probe | 0/2 | 2/2 |
+| scaled_to_zero | 0/2 | 2/2 |
+| service_selector | 0/2 | 2/2 |
+| unschedulable | 0/2 | 2/2 |
+| none (control) | 1/2 | 2/2 |
+
+Wrong answers (19):
+
+- llm (qwen2.5:3b): `oom_killed` on `Deployment/model` → `readiness_probe` on `Deployment/model`
+- llm (qwen2.5:3b): `unschedulable` on `Deployment/model` → `none` on `none`
+- llm (qwen2.5:3b): `cpu_throttling` on `Deployment/model` → `unknown` on `none`
+- llm (qwen2.5:3b): `readiness_probe` on `Deployment/model` → `none` on `none`
+- llm (qwen2.5:3b): `service_selector` on `Service/model` → `none` on `none`
+- llm (qwen2.5:3b): `bad_config` on `ConfigMap/gateway-config` → `none` on `none`
+- llm (qwen2.5:3b): `network_policy` on `NetworkPolicy/model-ingress` → `none` on `none`
+- llm (qwen2.5:3b): `missing_secret` on `Secret/redis-auth` → `unknown` on `none`
+- llm (qwen2.5:3b): `none` on `none` → `bad_app_version` on `Deployment/model`
+- llm (qwen2.5:3b): `scaled_to_zero` on `Deployment/redis` → `none` on `none`
+- llm (qwen2.5:3b): `readiness_probe` on `Deployment/gateway` → `none` on `none`
+- llm (qwen2.5:3b): `bad_config` on `ConfigMap/model-config` → `unknown` on `none`
+- llm (qwen2.5:3b): `network_policy` on `NetworkPolicy/redis-ingress` → `none` on `none`
+- llm (qwen2.5:3b): `scaled_to_zero` on `Deployment/model` → `none` on `none`
+- llm (qwen2.5:3b): `unschedulable` on `Deployment/gateway` → `none` on `none`
+- llm (qwen2.5:3b): `oom_killed` on `Deployment/gateway` → `unknown` on `none`
+- llm (qwen2.5:3b): `bad_app_version` on `Deployment/gateway` → `bad_app_version` on `Deployment/model`
+- llm (qwen2.5:3b): `service_selector` on `Service/gateway` → `unknown` on `none`
+- llm (qwen2.5:3b): `cpu_throttling` on `Deployment/gateway` → `none` on `none`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
 ### `results/qwen2.5-7b-ci.jsonl`
 
 | Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
@@ -186,6 +337,52 @@ Wrong answers (5):
 - llm (qwen2.5:7b): `cpu_throttling` on `Deployment/model` → `bad_app_version` on `Deployment/gateway`
 - llm (qwen2.5:7b): `readiness_probe` on `Deployment/model` → `scaled_to_zero` on `deployment/model`
 - llm (qwen2.5:7b): `service_selector` on `Service/model` → `service_selector` on `service/gateway`
+
+Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
+
+### `results/qwen3-4b-instruct-ci.jsonl`
+
+| Diagnoser | Root cause (type and resource) | Fault type | Resource | False alarms on control | No answer | Median time | Median steps |
+|---|---|---|---|---|---|---|---|
+| llm (qwen3:4b-instruct) | 3/18 = 17% [6%, 39%] | 3/18 = 17% [6%, 39%] | 5/18 = 28% [12%, 51%] | 2/2 = 100% [34%, 100%] | 8 | 78.6s | 8 |
+| rules | 18/18 = 100% [82%, 100%] | 18/18 = 100% [82%, 100%] | 18/18 = 100% [82%, 100%] | 0/2 = 0% [0%, 66%] | 0 | 0.2s | 3.5 |
+
+Solved per fault type:
+
+| Fault | llm (qwen3:4b-instruct) | rules |
+|---|---|---|
+| bad_app_version | 0/1 | 1/1 |
+| bad_config | 0/2 | 2/2 |
+| cpu_throttling | 0/1 | 1/1 |
+| image_pull | 1/2 | 2/2 |
+| missing_secret | 0/1 | 1/1 |
+| network_policy | 0/2 | 2/2 |
+| oom_killed | 0/2 | 2/2 |
+| readiness_probe | 1/2 | 2/2 |
+| scaled_to_zero | 0/2 | 2/2 |
+| service_selector | 1/1 | 1/1 |
+| unschedulable | 0/2 | 2/2 |
+| none (control) | 0/2 | 2/2 |
+
+Wrong answers (17):
+
+- llm (qwen3:4b-instruct): `oom_killed` on `Deployment/model` → `readiness_probe` on `deployment/model`
+- llm (qwen3:4b-instruct): `unschedulable` on `Deployment/model` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `cpu_throttling` on `Deployment/model` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `bad_app_version` on `Deployment/model` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `bad_config` on `ConfigMap/gateway-config` → `readiness_probe` on `deployment/model`
+- llm (qwen3:4b-instruct): `network_policy` on `NetworkPolicy/model-ingress` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `missing_secret` on `Secret/redis-auth` → `image_pull` on `deployment/gateway`
+- llm (qwen3:4b-instruct): `none` on `none` → `readiness_probe` on `deployment/gateway`
+- llm (qwen3:4b-instruct): `scaled_to_zero` on `Deployment/redis` → `service_selector` on `service/redis`
+- llm (qwen3:4b-instruct): `readiness_probe` on `Deployment/gateway` → `service_selector` on `service/gateway`
+- llm (qwen3:4b-instruct): `image_pull` on `Deployment/gateway` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `bad_config` on `ConfigMap/model-config` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `network_policy` on `NetworkPolicy/redis-ingress` → `readiness_probe` on `deployment/model`
+- llm (qwen3:4b-instruct): `scaled_to_zero` on `Deployment/model` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `none` on `none` → `bad_app_version` on `Deployment/model`
+- llm (qwen3:4b-instruct): `unschedulable` on `Deployment/gateway` → `unknown` on `none`
+- llm (qwen3:4b-instruct): `oom_killed` on `Deployment/gateway` → `readiness_probe` on `deployment/gateway`
 
 Invalid trials (symptom never appeared, not scored): 0. Failed reverts: 0.
 
@@ -311,6 +508,9 @@ takes up to an hour.
   *the object you would edit to fix it*. That makes scoring reproducible, free and arguable.
 - **A baseline first.** Without one, an LLM score means nothing. Many incidents have a clear
   signature, and a short script reads those in milliseconds.
+- **Exact, but not petty.** Case and plural kinds do not matter, because the prompt itself lists kinds in
+  the plural. The plural rule was added after `ministral-3:3b` answered `Secrets/redis-auth`; it changed that
+  one answer and no other.
 - **JSON actions instead of native tool calls**, so one loop works across small local models and
   hosted providers. Invalid replies go back to the model as errors and cost a step.
 - **Rounds and a time budget.** A round covers every fault once, in shuffled order. When CI time

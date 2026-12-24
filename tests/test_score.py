@@ -21,8 +21,12 @@ def test_wilson_matches_known_values():
     assert score.wilson(0, 0) == (0.0, 1.0)
 
 
-def test_match_is_exact_except_for_case():
+def test_match_is_exact_except_for_case_and_plural_kinds():
     assert score.solved(row("a", "a", "Deployment/x", "deployment/X"))
+    assert score.solved(row("a", "a", "Secret/x", "Secrets/x"))
+    assert score.solved(row("a", "a", "NetworkPolicy/x", "networkpolicies/x"))
+    assert not score.solved(row("a", "a", "Service/x", "Service/xs"))
+    assert not score.solved(row("a", "a", "NetworkPolicy/x", "networkpolicies"))
     assert not score.solved(row("a", "a", "Deployment/x", "Deployment/x-7f9c"))
     assert not score.solved(row("a", "b"))
 
