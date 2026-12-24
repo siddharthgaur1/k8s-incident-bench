@@ -3,6 +3,7 @@
 The answer's resource is always "the object you would edit to fix the incident".
 """
 
+import re
 from dataclasses import dataclass
 
 NO_FAULT = "none"
@@ -37,4 +38,8 @@ class Diagnosis:
 
 
 def same_resource(a, b):
-    return a.strip().lower() == b.strip().lower()
+    """Case and a plural kind do not matter: the prompt itself lists kinds such as "services"."""
+    def normal(resource):
+        kind, slash, name = resource.strip().lower().partition("/")
+        return re.sub("ies$", "y", kind).removesuffix("s") + slash + name
+    return normal(a) == normal(b)
